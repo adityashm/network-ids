@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini IDS Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .alert-item, .modal {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .modal-content {
+             animation: slideIn 0.5s ease-in-out;
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .spinner {
+            border-top-color: #3498db;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-4xl mx-auto p-6 md:p-8 bg-gray-800 rounded-2xl shadow-2xl border border-gray-700 space-y-8">
+        
+        <!-- Header -->
+        <div class="text-center">
+            <h1 class="text-4xl font-bold text-cyan-400">Mini Intrusion Detection System</h1>
+            <p class="text-gray-400 mt-2">Hybrid analysis with live monitoring and file scanning</p>
+        </div>
+
+        <!-- Live Monitoring Section -->
+        <div class="bg-gray-700/50 p-6 rounded-lg border border-gray-600">
+            <h2 class="text-2xl font-semibold mb-4 text-center">Live Monitoring</h2>
+            <!-- Controls -->
+            <div class="flex items-center justify-center space-x-4 mb-6">
+                <button id="startButton" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg transition-transform transform hover:scale-105 shadow-lg">Start Capture</button>
+                <button id="stopButton" class="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg transition-transform transform hover:scale-105 shadow-lg">Stop Capture</button>
+            </div>
+            <!-- Status & Alerts -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-gray-700 p-4 rounded-lg">
+                    <h3 class="text-xl font-semibold mb-3 border-b border-gray-600 pb-2">Status</h3>
+                    <div id="status" class="text-gray-300 space-y-2 h-40 overflow-y-auto">
+                        <p>Ready to connect.</p>
+                    </div>
+                </div>
+                <div class="bg-gray-700 p-4 rounded-lg">
+                    <h3 class="text-xl font-semibold mb-3 border-b border-gray-600 pb-2 text-red-400">🚨 Live Alerts</h3>
+                    <div id="alerts" class="space-y-3 h-40 overflow-y-auto">
+                        <p class="text-gray-500">No alerts yet.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Offline Analysis Section -->
+        <div class="bg-gray-700/50 p-6 rounded-lg border border-gray-600">
+            <h2 class="text-2xl font-semibold mb-4 text-center">Offline Analysis</h2>
+            <form id="uploadForm" class="flex flex-col items-center space-y-4">
+                <input type="file" id="fileInput" name="file" class="block w-full max-w-xs text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-cyan-600 file:text-white hover:file:bg-cyan-700"/>
+                <button type="submit" class="bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-3 px-6 rounded-lg transition-transform transform hover:scale-105 shadow-lg">Analyze File</button>
+            </form>
+            <div id="analysisResults" class="mt-6 bg-gray-700 p-4 rounded-lg hidden">
+                <h3 class="text-xl font-semibold mb-3 border-b border-gray-600 pb-2">Analysis Results</h3>
+                <p id="analysisSummary" class="text-gray-400 mb-3"></p>
+                <div id="analysisAlerts" class="space-y-2 h-40 overflow-y-auto"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Explanation Modal -->
+    <div id="explanationModal" class="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 hidden modal">
+        <div class="bg-gray-800 rounded-lg shadow-xl p-6 w-full max-w-lg border border-gray-700 modal-content">
+            <h2 class="text-2xl font-bold text-cyan-400 mb-4">✨ AI Explanation</h2>
+            <div id="explanationText" class="text-gray-300 mb-6">Loading...</div>
+            <button id="closeModal" class="bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-2 px-4 rounded-lg w-full">Close</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', (event) => {
+            const socket = io();
+
+            // Live Monitoring Elements
+            const startButton = document.getElementById('startButton');
+            const stopButton = document.getElementById('stopButton');
+            const statusDiv = document.getElementById('status');
+            const alertsDiv = document.getElementById('alerts');
+
+            // Offline Analysis Elements
+            const uploadForm = document.getElementById('uploadForm');
+            const fileInput = document.getElementById('fileInput');
+            const analysisResultsDiv = document.getElementById('analysisResults');
+            const analysisSummary = document.getElementById('analysisSummary');
+            const analysisAlerts = document.getElementById('analysisAlerts');
+
+            // Modal Elements
+            const modal = document.getElementById('explanationModal');
+            const modalText = document.getElementById('explanationText');
+            const closeModal = document.getElementById('closeModal');
+
+            // --- Live Monitoring Listeners ---
+            startButton.addEventListener('click', () => socket.emit('start_capture'));
+            stopButton.addEventListener('click', () => socket.emit('stop_capture'));
+            closeModal.addEventListener('click', () => modal.classList.add('hidden'));
+
+            // --- Offline Analysis Listener ---
+            uploadForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const file = fileInput.files[0];
+                if (!file) {
+                    analysisSummary.textContent = "Please select a file first.";
+                    analysisResultsDiv.classList.remove('hidden');
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('file', file);
+
+                analysisSummary.innerHTML = `<div class="flex items-center justify-center"><div class="spinner w-6 h-6 rounded-full border-4"></div><p class="ml-3">Analyzing, please wait...</p></div>`;
+                analysisAlerts.innerHTML = '';
+                analysisResultsDiv.classList.remove('hidden');
+
+                try {
+                    const response = await fetch('/analyze', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const result = await response.json();
+
+                    if (result.error) {
+                        analysisSummary.textContent = `Error: ${result.error}`;
+                        return;
+                    }
+
+                    analysisSummary.textContent = result.summary;
+                    if (result.alerts && result.alerts.length > 0) {
+                        result.alerts.forEach(alertMsg => {
+                            const alertItem = document.createElement('div');
+                            alertItem.className = 'bg-red-900 border border-red-700 text-white px-4 py-2 rounded-md alert-item';
+                            alertItem.textContent = alertMsg;
+                            analysisAlerts.appendChild(alertItem);
+                        });
+                    } else {
+                        analysisAlerts.innerHTML = '<p class="text-gray-500">No threats found.</p>';
+                    }
+                } catch (error) {
+                    analysisSummary.textContent = `An error occurred: ${error.message}`;
+                }
+            });
+
+            // --- Socket.IO Event Handlers ---
+            socket.on('connect', () => console.log('Connected to server!'));
+            socket.on('disconnect', () => addStatus('Disconnected from server.'));
+            socket.on('status', (data) => addStatus(data.msg));
+            socket.on('explanation', (data) => { modalText.textContent = data.text; });
+
+            socket.on('alert', (data) => {
+                const noAlertsMsg = alertsDiv.querySelector('.text-gray-500');
+                if (noAlertsMsg) noAlertsMsg.remove();
+
+                const alertItem = document.createElement('div');
+                alertItem.className = 'bg-red-900 border border-red-700 text-white px-4 py-3 rounded-md alert-item flex justify-between items-center';
+                alertItem.id = data.id;
+
+                const alertText = document.createElement('span');
+                alertText.textContent = `[${new Date().toLocaleTimeString()}] ${data.msg}`;
+                
+                const explainButton = document.createElement('button');
+                explainButton.className = 'bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-bold py-1 px-3 rounded-md ml-4';
+                explainButton.textContent = '✨ Explain';
+                explainButton.onclick = () => {
+                    modalText.innerHTML = '<p>Generating explanation with Gemini...</p>';
+                    modal.classList.remove('hidden');
+                    socket.emit('explain_alert', { id: data.id, src_ip: data.src_ip, dst_ip: data.dst_ip });
+                };
+
+                alertItem.appendChild(alertText);
+                alertItem.appendChild(explainButton);
+                alertsDiv.prepend(alertItem);
+            });
+
+            function addStatus(msg) {
+                const p = document.createElement('p');
+                p.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+                statusDiv.prepend(p);
+            }
+        });
+    </script>
+
+</body>
+</html>

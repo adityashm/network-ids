@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environments
+.venv/
+venv/
+
+# Environment and secrets
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Build artifacts
+build/
+dist/
+*.spec.bak
+
+# Logs
+*.log
+ids_application.log
+
+# Large dataset files (use Git LFS or download separately)
+# See README for dataset download instructions
+ids project/data/raw/MachineLearningCSV/*.csv
+ids project/src/data/processed/MachineLearningCVE.csv
+ids project/src/data/raw/MachineLearningCSV/*.pcap_ISCX.csv
+ids project/data/uploads/*.pcap_ISCX.csv
+ids project/data/uploads/*.csv
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
